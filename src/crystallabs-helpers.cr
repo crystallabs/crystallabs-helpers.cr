@@ -215,6 +215,7 @@ module Crystallabs::Helpers
       {% for m in overloads %}
         {% params = [] of ::String %}
         {% fwd = [] of ::String %}
+        {% trailing_block = nil %}
         {% for a, i in m.args %}
           {% bare_splat = i == m.splat_index && a.name.stringify.empty? %}
           {% decl = bare_splat ? "*" : "#{i == m.splat_index ? "*".id : "".id}#{a.name}" %}
@@ -242,10 +243,17 @@ module Crystallabs::Helpers
           {% b = "#{b.id} : #{m.block_arg.restriction}" if !m.block_arg.restriction.is_a?(Nop) %}
           {% params << b %}
           {% fwd << "&#{m.block_arg.name}" %}
+        {% elsif m.accepts_block? %}
+          # The target `yield`s without naming its block. An untyped `&block`
+          # forwarded as `&block` would be captured as a zero-arity `Proc` and
+          # reject any block parameters, so instead re-yield whatever the target
+          # yields, with its arity preserved through the splat.
+          {% params << "&" %}
+          {% trailing_block = " { |*__args| yield *__args }" %}
         {% end %}
         # :nodoc:
         def {{ new_method.id }}({{ params.join(", ").id }})
-          self.{{ old_method.id }}({{ fwd.join(", ").id }})
+          self.{{ old_method.id }}({{ fwd.join(", ").id }}){{ (trailing_block || "").id }}
         end
       {% end %}
     end
@@ -266,12 +274,15 @@ module Crystallabs::Helpers
 
   # Filesystem helpers.
   module Files
+    # Virtual/system trees `find_file` never descends into.
+    SKIPPED_DIRS = {"/dev", "/sys", "/proc", "/net"}
+
     # Finds a file with name *target* inside toplevel directory *start*,
     # depth-first, skipping the virtual/system trees. Returns the full path or
     # `nil`. Unreadable directories and vanished entries are skipped, and a
     # symlinked directory is not descended into (no cycle risk).
     def self.find_file(start : String, target : String) : String?
-      return if %w[/dev /sys /proc /net].includes?(start)
+      return if SKIPPED_DIRS.includes?(start)
 
       files = begin
         Dir.children start
@@ -322,6 +333,7 @@ module Crystallabs::Helpers
     # Truncates *str* to *len* characters, replacing the last kept character
     # with *marker* when cut (mutt/pine-style column truncation).
     def self.truncate(str : String, len : Int32, marker : Char = '~') : String
+      return "" if len <= 0
       return str if str.size <= len
       "#{str[0, len - 1]}#{marker}"
     end
@@ -334,9 +346,18 @@ module Crystallabs::Helpers
     # plus the leftover partial line to carry into the next call. Pure and
     # side-effect free — the building block for tailing an fd/pipe.
     def self.extract_lines(carry : Bytes, chunk : Bytes) : {Array(String), Bytes}
-      buf = Bytes.new(carry.size + chunk.size)
-      carry.copy_to(buf) unless carry.empty?
-      chunk.copy_to(buf[carry.size, chunk.size]) unless chunk.empty?
+      # Only concatenate when there is something to prepend; with an empty
+      # carry (the steady state of line-oriented input) scan *chunk* in place.
+      # `buf` is never retained -- lines are copied out via `String.new` and the
+      # leftover into a fresh `new_carry` -- so aliasing the caller's buffer is
+      # safe even if the caller reuses it for the next read.
+      if carry.empty?
+        buf = chunk
+      else
+        buf = Bytes.new(carry.size + chunk.size)
+        carry.copy_to(buf)
+        chunk.copy_to(buf[carry.size, chunk.size]) unless chunk.empty?
+      end
 
       lines = [] of String
       start = 0
@@ -426,8 +447,11 @@ module Crystallabs::Helpers
       end
     end
 
-    # Stores *value* under *key* and returns it, evicting if over capacity.
+    # Stores *value* under *key* and returns it, evicting if over capacity. In
+    # `lru` mode a write counts as a use, so an overwritten key becomes
+    # most-recently-used (a plain `Hash#[]=` would keep its old position).
     def []=(key : K, value : V) : V
+      @store.delete key if @lru
       @store[key] = value
       evict!
       value
@@ -550,7 +574,10 @@ module Crystallabs::Helpers
   # (including unrelated shards) to the virtual type `Deque(Int32)+`, causing
   # confusing compile errors elsewhere.
   class RunningAverage
+    # Raises `ArgumentError` unless *capacity* is positive: a zero-sized window
+    # would make `avg` shift from an empty deque on the first push.
     def initialize(@capacity : Int32)
+      raise ArgumentError.new("capacity must be positive, got #{@capacity}") unless @capacity > 0
       @deque = Deque(Int32).new @capacity
       # Running sum, kept in sync on every push/shift so `avg` is O(1)
       # instead of re-summing each call. `Int64` because pushed values can be

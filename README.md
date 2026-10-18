@@ -32,7 +32,7 @@ need them:
     end
 
     # Returns as a string the current method name and all arguments inspected.
-    macro my(*args, line=__LINE__)
+    macro my(*args)
     end
 ```
 
@@ -53,7 +53,7 @@ Usage:
     def to_b(arg : Int, empty = false)
     def to_b(arg : Char, empty = false)
     def to_b(arg : Nil, empty = false)
-    def to_b(arg : Bool)
+    def to_b(arg : Bool, empty = false)
 
     def to_i(arg : Bool)
 ```
@@ -105,6 +105,10 @@ Usage:
 Allows aliasing methods. Use only when needed since in general Crystal
 ecosystem does not prefer aliases.
 
+The alias copies each overload's parameter list (restrictions, defaults,
+keyword args, block), so named arguments and blocks work. Aliasing a method
+with multiple overloads via `alias_previous` is unreliable; use `alias_method`.
+
 ```cr
     macro alias_method(new_method, old_method)
     macro alias_previous(*new_methods)
@@ -119,4 +123,117 @@ Usage:
   def mymethod
   end
   alias_previous new_name
+```
+
+### Crystallabs::Helpers::Files
+
+```cr
+    def self.find_file(start : String, target : String) : String?
+```
+
+Depth-first search for a file named *target* under *start*. Returns the full
+path or `nil`. Skips `/dev`, `/sys`, `/proc`, `/net`, unreadable directories,
+and does not descend into symlinked directories.
+
+Usage:
+
+```cr
+  Crystallabs::Helpers::Files.find_file "/etc", "hosts" # => "/etc/hosts"
+```
+
+### Crystallabs::Helpers::Format
+
+```cr
+    def self.humanize_bytes(bytes : Int) : String
+    def self.truncate(str : String, len : Int32, marker : Char = '~') : String
+```
+
+`humanize_bytes` uses binary units up to `PiB`. `truncate` shortens a string
+to *len* characters, replacing the last kept character with *marker*.
+
+Usage:
+
+```cr
+  Crystallabs::Helpers::Format.humanize_bytes 842       # => "842B"
+  Crystallabs::Helpers::Format.humanize_bytes 3276      # => "3.2KiB"
+  Crystallabs::Helpers::Format.truncate "abcdef", 4     # => "abc~"
+```
+
+### Crystallabs::Helpers::Streams
+
+```cr
+    def self.extract_lines(carry : Bytes, chunk : Bytes) : {Array(String), Bytes}
+```
+
+Splits *carry* + *chunk* into complete lines (stripping trailing `\r`) and
+returns them with the leftover partial line to pass as *carry* next time.
+
+Usage:
+
+```cr
+  lines, carry = Crystallabs::Helpers::Streams.extract_lines carry, chunk
+```
+
+### Crystallabs::Helpers::BoundedCache
+
+```cr
+    class BoundedCache(K, V)
+      def initialize(capacity : Int32, *, lru : Bool = false, by_identity : Bool = false)
+      def [](key), []?(key), []=(key, value), fetch(key, &), has_key?(key)
+      def delete(key), clear, size, each
+```
+
+A `Hash`-like memo cache that evicts the oldest entry past *capacity*
+(FIFO; `lru: true` for least-recently-used; capacity `<= 0` is unbounded).
+`fetch` memoizes the block result, including `nil`.
+
+Usage:
+
+```cr
+  cache = Crystallabs::Helpers::BoundedCache(String, Int32).new 100
+  cache.fetch("key") { expensive_computation }
+```
+
+### Crystallabs::Helpers::KillRing
+
+```cr
+    class KillRing
+      def initialize(capacity : Int32 = 60)
+      def kill(text : String, *, prepend : Bool = false)
+      def yank : String?
+      def interrupt
+      def clear
+```
+
+Emacs/readline-style kill ring. Consecutive kills merge into one entry
+(`prepend: true` for backward kills) until `interrupt`. `KillRing.default`
+is a shared instance.
+
+Usage:
+
+```cr
+  ring = Crystallabs::Helpers::KillRing.default
+  ring.kill "foo"
+  ring.kill "bar"
+  ring.yank # => "foobar"
+```
+
+### Crystallabs::Helpers::RunningAverage
+
+```cr
+    class RunningAverage
+      def initialize(capacity : Int32)
+      def avg(value : Int32) : Int64
+```
+
+Pushes a value and returns the average over the last *capacity* values.
+*capacity* must be positive.
+
+Usage:
+
+```cr
+  avg = Crystallabs::Helpers::RunningAverage.new 3
+  avg.avg 1
+  avg.avg 2
+  avg.avg 3 # => 2
 ```

@@ -1,4 +1,5 @@
 require "./spec_helper"
+require "file_utils"
 
 # A flags enum used to exercise the Enums helpers.
 @[Flags]
@@ -58,8 +59,8 @@ private class Gadget
 
   property level : Int32 = 0
 
-  # Aliasing a setter exercises the macro's `name=` branch, which forwards the
-  # single assigned value rather than a splat.
+  # Aliasing a setter: the forwarder reproduces the setter's parameter list
+  # verbatim and must compile and forward the assigned value.
   alias_method :set_level=, :level=
 end
 
@@ -76,9 +77,8 @@ private class Bag
     @items[key] = value
   end
 
-  # The index setter `[]=` ends with `=` like a regular setter, but it takes two
-  # arguments (index + value), so the alias must forward all positional arguments
-  # rather than a single assigned value -- otherwise the forwarder fails to compile.
+  # The index setter `[]=` takes two arguments (index + value); copying its
+  # parameter list verbatim must compile and forward both.
   alias_method :store, :[]=
 end
 
@@ -91,11 +91,23 @@ private class Knob
     @level = v
   end
 
-  # Aliasing a *setter* name (`position=`) onto a regular, non-setter method:
-  # the forwarder must be `def position=(arg)`, never `def position=(*args)` --
-  # Crystal forbids a splat on a setter method, so the single-arg decision must
-  # also consider the name being defined, not just the method being forwarded to.
+  # Aliasing a setter-named alias (`position=`) onto a regular method: the
+  # forwarder built from the method's verbatim parameters must still compile
+  # and forward correctly.
   alias_method :position=, :assign
+end
+
+private class Walker
+  include Crystallabs::Helpers::Alias_Methods
+
+  # Yields without declaring a block parameter: the alias must still accept a
+  # block, and pass the yielded values through with their arity intact.
+  def each_pair(&)
+    yield 1, "a"
+    yield 2, "b"
+  end
+
+  alias_method :pairs, :each_pair
 end
 
 describe Crystallabs::Helpers do
@@ -291,6 +303,262 @@ describe Crystallabs::Helpers do
       k = Knob.new
       k.position = 9
       k.level.should eq 9
+    end
+
+    it "aliases a method that yields without a declared block parameter" do
+      seen = [] of {Int32, String}
+      Walker.new.pairs { |num, str| seen << {num, str} }
+      seen.should eq [{1, "a"}, {2, "b"}]
+    end
+  end
+
+  describe Crystallabs::Helpers::Files do
+    it "finds a nested file, a missing file, and does not follow symlinked dirs" do
+      root = File.tempname("helpers-spec")
+      begin
+        Dir.mkdir_p File.join(root, "a", "b")
+        File.write File.join(root, "a", "b", "target.txt"), "x"
+        Crystallabs::Helpers::Files.find_file(root, "target.txt").should eq File.join(root, "a", "b", "target.txt")
+        Crystallabs::Helpers::Files.find_file(root, "missing.txt").should be_nil
+
+        outside = File.tempname("helpers-spec-out")
+        begin
+          Dir.mkdir_p outside
+          File.write File.join(outside, "hidden.txt"), "x"
+          root2 = File.tempname("helpers-spec-link")
+          begin
+            Dir.mkdir_p root2
+            File.symlink outside, File.join(root2, "link")
+            Crystallabs::Helpers::Files.find_file(root2, "hidden.txt").should be_nil
+          ensure
+            FileUtils.rm_rf root2
+          end
+        ensure
+          FileUtils.rm_rf outside
+        end
+      ensure
+        FileUtils.rm_rf root
+      end
+    end
+  end
+
+  describe Crystallabs::Helpers::Format do
+    it "humanizes bytes" do
+      f = Crystallabs::Helpers::Format
+      f.humanize_bytes(0).should eq "0B"
+      f.humanize_bytes(842).should eq "842B"
+      f.humanize_bytes(1023).should eq "1023B"
+      f.humanize_bytes(1024).should eq "1.0KiB"
+      f.humanize_bytes(3276).should eq "3.2KiB"
+      f.humanize_bytes(1024_i64**2).should eq "1.0MiB"
+    end
+
+    it "caps humanized bytes at PiB" do
+      Crystallabs::Helpers::Format.humanize_bytes(1024_i64**5).should eq "1.0PiB"
+      Crystallabs::Helpers::Format.humanize_bytes(1024_i64**6).should eq "1024.0PiB"
+    end
+
+    it "returns short strings unchanged" do
+      Crystallabs::Helpers::Format.truncate("abc", 5).should eq "abc"
+      Crystallabs::Helpers::Format.truncate("abcd", 4).should eq "abcd"
+    end
+
+    it "truncates with a marker" do
+      Crystallabs::Helpers::Format.truncate("abcdef", 4).should eq "abc~"
+      Crystallabs::Helpers::Format.truncate("abcdef", 4, '*').should eq "abc*"
+      Crystallabs::Helpers::Format.truncate("abcdef", 1).should eq "~"
+    end
+
+    it "returns an empty string for zero or negative length" do
+      Crystallabs::Helpers::Format.truncate("abcdef", 0).should eq ""
+      Crystallabs::Helpers::Format.truncate("abcdef", -3).should eq ""
+    end
+  end
+
+  describe Crystallabs::Helpers::Streams do
+    it "splits lines, strips CR and returns the carry" do
+      lines, carry = Crystallabs::Helpers::Streams.extract_lines(Bytes.empty, "a\r\nb\nc".to_slice)
+      lines.should eq ["a", "b"]
+      String.new(carry).should eq "c"
+    end
+
+    it "handles CR and LF split across chunks" do
+      lines, carry = Crystallabs::Helpers::Streams.extract_lines(Bytes.empty, "a\r".to_slice)
+      lines.should be_empty
+      lines, carry = Crystallabs::Helpers::Streams.extract_lines(carry, "\nb\n".to_slice)
+      lines.should eq ["a", "b"]
+      carry.should be_empty
+    end
+
+    it "leaves the carry unchanged for an empty chunk" do
+      lines, carry = Crystallabs::Helpers::Streams.extract_lines("par".to_slice, Bytes.empty)
+      lines.should be_empty
+      String.new(carry).should eq "par"
+    end
+
+    it "yields an empty string for a blank line" do
+      lines, _ = Crystallabs::Helpers::Streams.extract_lines(Bytes.empty, "a\n\nb\n".to_slice)
+      lines.should eq ["a", "", "b"]
+    end
+  end
+
+  describe Crystallabs::Helpers::BoundedCache do
+    it "evicts the oldest entry past capacity (FIFO)" do
+      c = Crystallabs::Helpers::BoundedCache(String, Int32).new(2)
+      c["a"] = 1
+      c["b"] = 2
+      c["a"]
+      c["c"] = 3
+      c.has_key?("a").should be_false
+      c.has_key?("b").should be_true
+      c.size.should eq 2
+    end
+
+    it "is unbounded for capacity <= 0" do
+      c = Crystallabs::Helpers::BoundedCache(Int32, Int32).new(0)
+      100.times { |i| c[i] = i }
+      c.size.should eq 100
+      d = Crystallabs::Helpers::BoundedCache(Int32, Int32).new(-1)
+      10.times { |i| d[i] = i }
+      d.size.should eq 10
+    end
+
+    it "raises on [] miss and returns nil on []? miss" do
+      c = Crystallabs::Helpers::BoundedCache(String, Int32).new(2)
+      expect_raises(KeyError) { c["x"] }
+      c["x"]?.should be_nil
+      c["x"] = 1
+      c["x"].should eq 1
+      c["x"]?.should eq 1
+    end
+
+    it "memoizes fetch, including nil values" do
+      c = Crystallabs::Helpers::BoundedCache(String, Int32?).new(5)
+      calls = 0
+      2.times { c.fetch("k") { calls += 1; nil }.should be_nil }
+      calls.should eq 1
+      c.has_key?("k").should be_true
+    end
+
+    it "supports delete, clear, size and has_key?" do
+      c = Crystallabs::Helpers::BoundedCache(String, Int32).new(5)
+      c["a"] = 1
+      c["b"] = 2
+      c.delete("a").should eq 1
+      c.delete("zz").should be_nil
+      c.size.should eq 1
+      c.has_key?("a").should be_false
+      c.clear
+      c.size.should eq 0
+    end
+
+    it "iterates in insertion order" do
+      c = Crystallabs::Helpers::BoundedCache(String, Int32).new(5)
+      c["a"] = 1
+      c["b"] = 2
+      pairs = [] of {String, Int32}
+      c.each { |pair| pairs << pair }
+      pairs.should eq [{"a", 1}, {"b", 2}]
+    end
+
+    it "promotes on read in lru mode" do
+      c = Crystallabs::Helpers::BoundedCache(String, Int32).new(2, lru: true)
+      c["a"] = 1
+      c["b"] = 2
+      c["a"]
+      c["c"] = 3
+      c.has_key?("a").should be_true
+      c.has_key?("b").should be_false
+    end
+
+    it "promotes on overwrite in lru mode" do
+      c = Crystallabs::Helpers::BoundedCache(String, Int32).new(2, lru: true)
+      c["a"] = 1
+      c["b"] = 2
+      c["a"] = 10
+      c["c"] = 3
+      c.has_key?("a").should be_true
+      c.has_key?("b").should be_false
+    end
+
+    it "keys by identity with by_identity" do
+      c = Crystallabs::Helpers::BoundedCache(String, Int32).new(5, by_identity: true)
+      s1 = String.build { |io| io << "same" }
+      s2 = String.build { |io| io << "same" }
+      c[s1] = 1
+      c[s2] = 2
+      c.size.should eq 2
+      c[s1].should eq 1
+    end
+  end
+
+  describe Crystallabs::Helpers::KillRing do
+    it "appends kills and yanks the last" do
+      r = Crystallabs::Helpers::KillRing.new
+      r.yank.should be_nil
+      r.kill "a"
+      r.interrupt
+      r.kill "b"
+      r.entries.should eq ["a", "b"]
+      r.yank.should eq "b"
+    end
+
+    it "merges consecutive kills, appending or prepending" do
+      r = Crystallabs::Helpers::KillRing.new
+      r.kill "foo"
+      r.kill "bar"
+      r.yank.should eq "foobar"
+      r.kill "pre", prepend: true
+      r.yank.should eq "prefoobar"
+      r.entries.size.should eq 1
+    end
+
+    it "starts a new entry after interrupt" do
+      r = Crystallabs::Helpers::KillRing.new
+      r.kill "a"
+      r.interrupt
+      r.kill "b"
+      r.entries.should eq ["a", "b"]
+    end
+
+    it "trims the oldest entries past capacity" do
+      r = Crystallabs::Helpers::KillRing.new(2)
+      %w[a b c].each { |text| r.kill text; r.interrupt }
+      r.entries.should eq ["b", "c"]
+    end
+
+    it "clears entries and resets merging" do
+      r = Crystallabs::Helpers::KillRing.new
+      r.kill "a"
+      r.clear
+      r.entries.should be_empty
+      r.kill "b"
+      r.entries.should eq ["b"]
+    end
+
+    it "ignores empty text" do
+      r = Crystallabs::Helpers::KillRing.new
+      r.kill ""
+      r.entries.should be_empty
+    end
+
+    it "has a shared default instance" do
+      Crystallabs::Helpers::KillRing.default.should be Crystallabs::Helpers::KillRing.default
+    end
+  end
+
+  describe Crystallabs::Helpers::RunningAverage do
+    it "averages over a sliding window" do
+      a = Crystallabs::Helpers::RunningAverage.new(3)
+      a.avg(1)
+      a.avg(2)
+      a.avg(3).should eq 2
+      a.avg(6).should eq 3
+    end
+
+    it "rejects a non-positive capacity" do
+      expect_raises(ArgumentError) { Crystallabs::Helpers::RunningAverage.new(0) }
+      expect_raises(ArgumentError) { Crystallabs::Helpers::RunningAverage.new(-1) }
     end
   end
 end
