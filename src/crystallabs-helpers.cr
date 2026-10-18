@@ -1,5 +1,5 @@
 module Crystallabs::Helpers
-  VERSION = "1.1.1"
+  VERSION = "1.1.2"
 
   module Logging
     macro included
