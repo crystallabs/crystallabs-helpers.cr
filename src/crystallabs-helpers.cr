@@ -219,6 +219,9 @@ module Crystallabs::Helpers
         {% for a, i in m.args %}
           {% bare_splat = i == m.splat_index && a.name.stringify.empty? %}
           {% decl = bare_splat ? "*" : "#{i == m.splat_index ? "*".id : "".id}#{a.name}" %}
+          # An external name may be a keyword (`in x`), so the body must refer
+          # to the parameter by its internal name.
+          {% decl = "#{a.name} #{a.internal_name}" if i != m.splat_index && a.name != a.internal_name %}
           {% decl = "#{decl.id} : #{a.restriction}" if !a.restriction.is_a?(Nop) %}
           {% decl = "#{decl.id} = #{a.default_value}" if !a.default_value.is_a?(Nop) %}
           {% params << decl %}
@@ -228,9 +231,9 @@ module Crystallabs::Helpers
             {% if i == m.splat_index %}
               {% fwd << "*#{a.name}" %}
             {% elsif m.splat_index && i > m.splat_index %}
-              {% fwd << "#{a.name}: #{a.name}" %}
+              {% fwd << "#{a.name}: #{a.internal_name}" %}
             {% else %}
-              {% fwd << "#{a.name}" %}
+              {% fwd << "#{a.internal_name}" %}
             {% end %}
           {% end %}
         {% end %}

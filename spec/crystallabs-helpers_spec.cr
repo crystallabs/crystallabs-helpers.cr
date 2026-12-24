@@ -114,6 +114,16 @@ private class WidgetWithNilableEnum
   Crystallabs::Helpers::Enums.enum_property color : SpecColor? = nil
 end
 
+private class Signatures
+  include Crystallabs::Helpers::Alias_Methods
+
+  def external(in x : Int32, to y = x, *, with z = 0)
+    {x, y, z}
+  end
+
+  alias_method :external_alias, :external
+end
+
 describe Crystallabs::Helpers do
   describe Crystallabs::Helpers::Logging do
     it "renders the method name and inspected arguments" do
@@ -298,6 +308,12 @@ describe Crystallabs::Helpers do
   end
 
   describe Crystallabs::Helpers::Alias_Methods do
+    it "aliases a method with external parameter names" do
+      s = Signatures.new
+      s.external_alias(1).should eq({1, 1, 0})
+      s.external_alias(in: 1, to: 2, with: 3).should eq({1, 2, 3})
+    end
+
     it "aliases a method" do
       p = Person.new("John")
       p.name.should eq "John"
