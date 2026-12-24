@@ -629,7 +629,7 @@ describe Crystallabs::Helpers do
 
     it "drops the oldest entries when capacity is lowered" do
       r = Crystallabs::Helpers::KillRing.new(3)
-      %w[a b c].each { |t| r.kill t; r.interrupt }
+      %w[a b c].each { |text| r.kill text; r.interrupt }
       r.capacity = 1
       r.entries.should eq ["c"]
     end
