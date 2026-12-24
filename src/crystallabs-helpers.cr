@@ -167,7 +167,7 @@ module Crystallabs::Helpers
       property {{ decl.var.id }} : {{ decl.type }}{% if decl.value %} = {{ decl.value }}{% end %}
 
       def {{ decl.var.id }}=(value : ::Crystallabs::Helpers::Enums::Shorthands)
-        @{{ decl.var.id }} = ::Crystallabs::Helpers::Enums.from(typeof(@{{ decl.var.id }}), value)
+        @{{ decl.var.id }} = ::Crystallabs::Helpers::Enums.from(typeof(@{{ decl.var.id }}.not_nil!), value)
       end
     end
   end

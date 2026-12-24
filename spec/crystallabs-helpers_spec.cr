@@ -110,6 +110,10 @@ private class Walker
   alias_method :pairs, :each_pair
 end
 
+private class WidgetWithNilableEnum
+  Crystallabs::Helpers::Enums.enum_property color : SpecColor? = nil
+end
+
 describe Crystallabs::Helpers do
   describe Crystallabs::Helpers::Logging do
     it "renders the method name and inspected arguments" do
@@ -224,6 +228,16 @@ describe Crystallabs::Helpers do
   end
 
   describe Crystallabs::Helpers::Enums do
+    it "accepts shorthands and nil for a nilable enum_property" do
+      w = WidgetWithNilableEnum.new
+      w.color = :green
+      w.color.should eq SpecColor::Green
+      w.color = {:red, "blue"}
+      w.color.should eq(SpecColor::Red | SpecColor::Blue)
+      w.color = nil
+      w.color.should be_nil
+    end
+
     it "passes through a value already of the enum type" do
       Crystallabs::Helpers::Enums.from(SpecColor, SpecColor::Green).should eq SpecColor::Green
     end
