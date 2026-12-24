@@ -31,11 +31,12 @@ module Crystallabs::Helpers
       # place over the byte buffer instead of allocating the two intermediate
       # strings `arg.strip.downcase` would. Equivalent for all-ASCII input;
       # non-ASCII falls back to the fully Unicode-correct path below.
-      return ascii_to_b(arg.to_slice, empty) if arg.ascii_only?
+      return ascii_to_b(arg.to_slice) if arg.ascii_only?
       !FALSY_TOKENS.includes?(arg.strip.downcase)
     end
 
-    private def ascii_to_b(bytes : Bytes, empty : Bool) : Bool
+    # Caller guarantees *bytes* is not blank.
+    private def ascii_to_b(bytes : Bytes) : Bool
       lo = 0
       hi = bytes.size
       while lo < hi && bytes[lo].unsafe_chr.ascii_whitespace?
@@ -44,7 +45,6 @@ module Crystallabs::Helpers
       while hi > lo && bytes[hi - 1].unsafe_chr.ascii_whitespace?
         hi -= 1
       end
-      return empty if lo == hi
       FALSY_TOKENS.none? { |tok| ascii_falsy_match?(bytes, lo, hi - lo, tok) }
     end
 

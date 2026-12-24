@@ -125,6 +125,13 @@ describe Crystallabs::Helpers do
   end
 
   describe Crystallabs::Helpers::Boolean do
+    it "accepts a non-Bool `empty` value for strings" do
+      b = BooleanHolder.new
+      b.to_b(" ", nil).should be_nil
+      b.to_b(" no ", nil).should be_false
+      b.to_b("yes", nil).should be_true
+    end
+
     b = BooleanHolder.new
 
     it "converts strings" do
