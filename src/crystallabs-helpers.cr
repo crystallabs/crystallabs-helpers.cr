@@ -510,9 +510,7 @@ module Crystallabs::Helpers
     private def evict! : Nil
       return unless @capacity > 0
       while @store.size > @capacity
-        oldest = @store.first_key?
-        break if oldest.nil?
-        @store.delete oldest
+        @store.shift?
       end
     end
   end

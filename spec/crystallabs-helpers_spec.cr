@@ -501,6 +501,14 @@ describe Crystallabs::Helpers do
   end
 
   describe Crystallabs::Helpers::BoundedCache do
+    it "evicts a nil key like any other" do
+      c = Crystallabs::Helpers::BoundedCache(Int32?, Int32).new(2)
+      c[nil] = 0
+      5.times { |i| c[i] = i }
+      c.size.should eq 2
+      c.has_key?(nil).should be_false
+    end
+
     it "evicts the oldest entry past capacity (FIFO)" do
       c = Crystallabs::Helpers::BoundedCache(String, Int32).new(2)
       c["a"] = 1
