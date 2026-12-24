@@ -429,6 +429,18 @@ describe Crystallabs::Helpers do
   end
 
   describe Crystallabs::Helpers::Format do
+    it "never rounds up to 1024.0 of a smaller unit" do
+      f = Crystallabs::Helpers::Format
+      f.humanize_bytes(1024 * 1024 - 1).should eq "1.0MiB"
+      f.humanize_bytes(1024_i64**3 - 1).should eq "1.0GiB"
+      f.humanize_bytes(1023 * 1024).should eq "1023.0KiB"
+    end
+
+    it "scales negative byte counts" do
+      Crystallabs::Helpers::Format.humanize_bytes(-842).should eq "-842B"
+      Crystallabs::Helpers::Format.humanize_bytes(-3276).should eq "-3.2KiB"
+    end
+
     it "humanizes bytes" do
       f = Crystallabs::Helpers::Format
       f.humanize_bytes(0).should eq "0B"

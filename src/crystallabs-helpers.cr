@@ -330,7 +330,9 @@ module Crystallabs::Helpers
       units = {"B", "KiB", "MiB", "GiB", "TiB", "PiB"}
       value = bytes.to_f
       unit = 0
-      while value >= 1024 && unit < units.size - 1
+      # Past plain bytes the value is shown with one decimal, so anything from
+      # 1023.95 up would print as `1024.0`; move it to the next unit instead.
+      while value.abs >= (unit == 0 ? 1024 : 1023.95) && unit < units.size - 1
         value /= 1024
         unit += 1
       end
