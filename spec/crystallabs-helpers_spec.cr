@@ -501,6 +501,16 @@ describe Crystallabs::Helpers do
   end
 
   describe Crystallabs::Helpers::BoundedCache do
+    it "evicts when capacity is lowered" do
+      c = Crystallabs::Helpers::BoundedCache(Int32, Int32).new(5)
+      5.times { |i| c[i] = i }
+      c.capacity = 2
+      c.size.should eq 2
+      c.has_key?(4).should be_true
+      c.capacity = 0
+      c.size.should eq 2
+    end
+
     it "evicts a nil key like any other" do
       c = Crystallabs::Helpers::BoundedCache(Int32?, Int32).new(2)
       c[nil] = 0

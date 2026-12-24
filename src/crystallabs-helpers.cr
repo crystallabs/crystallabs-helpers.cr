@@ -406,7 +406,13 @@ module Crystallabs::Helpers
   # Not thread-safe.
   class BoundedCache(K, V)
     # Maximum entries kept; `<= 0` means unbounded.
-    property capacity : Int32
+    getter capacity : Int32
+
+    # Sets the capacity, evicting right away if the cache is now over it.
+    def capacity=(@capacity : Int32) : Int32
+      evict!
+      @capacity
+    end
 
     # Creates a cache holding at most *capacity* entries. *lru* switches
     # eviction from FIFO to least-recently-used. *by_identity* keys the cache
