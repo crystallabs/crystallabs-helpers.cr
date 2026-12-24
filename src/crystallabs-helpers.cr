@@ -436,13 +436,8 @@ module Crystallabs::Helpers
     # The value for *key*, or `nil` if absent. In `lru` mode a hit is promoted
     # to most-recently-used.
     def []?(key : K) : V?
-      # FIFO has no reorder-on-read, and an absent key and a cached `nil` both
-      # return `nil`, so one `[]?` is observably identical to `has_key?` +
-      # `touch` at half the lookups. LRU must promote on a hit — and so must
-      # tell a cached `nil` from absence — and keeps the two-step path.
       if @lru
-        return unless @store.has_key? key
-        touch key
+        promote(key) { nil }
       else
         @store[key]?
       end
@@ -450,13 +445,8 @@ module Crystallabs::Helpers
 
     # The value for *key*; raises `KeyError` if absent (like `Hash#[]`).
     def [](key : K) : V
-      # As in `[]?`: FIFO needs no reorder-on-read, so a single `Hash#fetch`
-      # with a raising block does one lookup where `has_key?` + `touch` does
-      # two — and still tells a cached `nil` from absence. LRU must promote on
-      # a hit and keeps the two-step path.
       if @lru
-        raise KeyError.new("Missing cache key: #{key.inspect}") unless @store.has_key? key
-        touch key
+        promote(key) { raise KeyError.new("Missing cache key: #{key.inspect}") }
       else
         @store.fetch(key) { raise KeyError.new("Missing cache key: #{key.inspect}") }
       end
@@ -475,12 +465,10 @@ module Crystallabs::Helpers
     # Returns the cached value for *key*, or computes it via the block, stores
     # it, and returns it. The block's result is cached even when `nil`.
     def fetch(key : K, & : -> V) : V
-      # Same FIFO-vs-LRU split as `[]?`: `Hash#fetch(key, &)` resolves a hit in
-      # one lookup and, unlike `@store[key]?`, still distinguishes a cached
-      # `nil` value from an absent key — which is what makes negative caching
-      # work. LRU promotes on a hit and so keeps `has_key?` + `touch`.
+      # Both branches tell a cached `nil` value from an absent key, which is
+      # what makes negative caching work.
       if @lru
-        @store.has_key?(key) ? touch(key) : (self[key] = yield)
+        promote(key) { self[key] = yield }
       else
         @store.fetch(key) { self[key] = yield }
       end
@@ -501,15 +489,12 @@ module Crystallabs::Helpers
       @store.each { |k, v| yield({k, v}) }
     end
 
-    # Reads *key*'s value, promoting it in `lru` mode. Caller guarantees the
-    # key is present.
-    private def touch(key : K) : V
-      value = @store[key]
-      if @lru
-        @store.delete key
-        @store[key] = value
-      end
-      value
+    # Returns *key*'s value, moving it to most-recently-used, or the block's
+    # result if absent. Deleting yields the value (or runs the block), so a hit
+    # costs just one delete and one insert.
+    private def promote(key : K, &)
+      value = @store.delete(key) { return yield }
+      @store[key] = value
     end
 
     # Drops oldest entries until within capacity.

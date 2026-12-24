@@ -501,6 +501,18 @@ describe Crystallabs::Helpers do
   end
 
   describe Crystallabs::Helpers::BoundedCache do
+    it "promotes a cached nil in lru mode without recomputing it" do
+      c = Crystallabs::Helpers::BoundedCache(Int32, String?).new(2, lru: true)
+      c[1] = nil
+      c[2] = "b"
+      c.fetch(1) { "recomputed" }.should be_nil
+      c[3] = "c"
+      c.has_key?(1).should be_true
+      c.has_key?(2).should be_false
+      c[9]?.should be_nil
+      expect_raises(KeyError) { c[9] }
+    end
+
     it "evicts when capacity is lowered" do
       c = Crystallabs::Helpers::BoundedCache(Int32, Int32).new(5)
       5.times { |i| c[i] = i }
