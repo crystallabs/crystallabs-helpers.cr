@@ -128,6 +128,18 @@ private class Signatures
   end
 
   alias_method :generic_alias, :generic
+
+  def typed_block(& : Int32, Int32 -> Int32)
+    yield 1, 2
+  end
+
+  alias_method :typed_block_alias, :typed_block
+
+  def empty_block(& : -> Int32)
+    yield
+  end
+
+  alias_method :empty_block_alias, :empty_block
 end
 
 describe Crystallabs::Helpers do
@@ -314,6 +326,12 @@ describe Crystallabs::Helpers do
   end
 
   describe Crystallabs::Helpers::Alias_Methods do
+    it "aliases a method with an anonymous, restricted block parameter" do
+      s = Signatures.new
+      s.typed_block_alias { |x, y| x + y }.should eq 3
+      s.empty_block_alias { 4 }.should eq 4
+    end
+
     it "aliases a method with free variables" do
       Signatures.new.generic_alias(1, ["a"]).should eq({Int32, String})
     end

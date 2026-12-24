@@ -241,7 +241,7 @@ module Crystallabs::Helpers
           {% params << "**#{m.double_splat.name}" %}
           {% fwd << "**#{m.double_splat.name}" %}
         {% end %}
-        {% if m.block_arg %}
+        {% if m.block_arg && !m.block_arg.name.stringify.empty? %}
           {% b = "&#{m.block_arg.name}" %}
           {% b = "#{b.id} : #{m.block_arg.restriction}" if !m.block_arg.restriction.is_a?(Nop) %}
           {% params << b %}
@@ -251,7 +251,9 @@ module Crystallabs::Helpers
           # forwarded as `&block` would be captured as a zero-arity `Proc` and
           # reject any block parameters, so instead re-yield whatever the target
           # yields, with its arity preserved through the splat.
-          {% params << "&" %}
+          {% b = "&" %}
+          {% b = "& : #{m.block_arg.restriction}" if m.block_arg && !m.block_arg.restriction.is_a?(Nop) %}
+          {% params << b %}
           {% trailing_block = " { |*__args| yield *__args }" %}
         {% end %}
         # :nodoc:
