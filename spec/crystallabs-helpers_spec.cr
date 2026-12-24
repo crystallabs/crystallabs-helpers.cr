@@ -394,6 +394,11 @@ describe Crystallabs::Helpers do
   end
 
   describe Crystallabs::Helpers::Files do
+    it "skips system trees, with or without a trailing slash" do
+      Crystallabs::Helpers::Files.find_file("/dev", "null").should be_nil
+      Crystallabs::Helpers::Files.find_file("/dev/", "null").should be_nil
+    end
+
     it "finds a nested file, a missing file, and does not follow symlinked dirs" do
       root = File.tempname("helpers-spec")
       begin

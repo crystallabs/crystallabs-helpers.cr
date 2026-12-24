@@ -289,7 +289,7 @@ module Crystallabs::Helpers
     # `nil`. Unreadable directories and vanished entries are skipped, and a
     # symlinked directory is not descended into (no cycle risk).
     def self.find_file(start : String, target : String) : String?
-      return if SKIPPED_DIRS.includes?(start)
+      return if SKIPPED_DIRS.includes?(start.rstrip('/'))
 
       files = begin
         Dir.children start
