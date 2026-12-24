@@ -370,8 +370,8 @@ module Crystallabs::Helpers
 
       lines = [] of String
       start = 0
-      buf.each_with_index do |byte, i|
-        next unless byte == 0x0A_u8 # '\n'
+      # `Slice#index` for a byte is a `memchr`.
+      while i = buf.index(0x0A_u8, start) # '\n'
         stop = i
         stop -= 1 if stop > start && buf[stop - 1] == 0x0D_u8 # trailing '\r'
         lines << String.new(buf[start, stop - start])
