@@ -129,6 +129,16 @@ private class Signatures
 
   alias_method :generic_alias, :generic
 
+  def options(**opts : Int32)
+    :int
+  end
+
+  def options(**opts : String)
+    :string
+  end
+
+  alias_method :options_alias, :options
+
   def typed_block(& : Int32, Int32 -> Int32)
     yield 1, 2
   end
@@ -326,6 +336,12 @@ describe Crystallabs::Helpers do
   end
 
   describe Crystallabs::Helpers::Alias_Methods do
+    it "keeps double splat restrictions, so overloads stay distinct" do
+      s = Signatures.new
+      s.options_alias(a: 1).should eq :int
+      s.options_alias(a: "x").should eq :string
+    end
+
     it "aliases a method with an anonymous, restricted block parameter" do
       s = Signatures.new
       s.typed_block_alias { |x, y| x + y }.should eq 3

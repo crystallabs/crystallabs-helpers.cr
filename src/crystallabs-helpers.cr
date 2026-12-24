@@ -238,7 +238,9 @@ module Crystallabs::Helpers
           {% end %}
         {% end %}
         {% if m.double_splat %}
-          {% params << "**#{m.double_splat.name}" %}
+          {% decl = "**#{m.double_splat.name}" %}
+          {% decl = "#{decl.id} : #{m.double_splat.restriction}" if !m.double_splat.restriction.is_a?(Nop) %}
+          {% params << decl %}
           {% fwd << "**#{m.double_splat.name}" %}
         {% end %}
         {% if m.block_arg && !m.block_arg.name.stringify.empty? %}
