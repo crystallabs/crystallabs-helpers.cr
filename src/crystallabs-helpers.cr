@@ -255,7 +255,7 @@ module Crystallabs::Helpers
           {% trailing_block = " { |*__args| yield *__args }" %}
         {% end %}
         # :nodoc:
-        def {{ new_method.id }}({{ params.join(", ").id }})
+        def {{ new_method.id }}({{ params.join(", ").id }}){% unless m.free_vars.empty? %} forall {{ m.free_vars.splat }}{% end %}
           self.{{ old_method.id }}({{ fwd.join(", ").id }}){{ (trailing_block || "").id }}
         end
       {% end %}

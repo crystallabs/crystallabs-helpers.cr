@@ -122,6 +122,12 @@ private class Signatures
   end
 
   alias_method :external_alias, :external
+
+  def generic(x : T, y : Array(U)) forall T, U
+    {T, U}
+  end
+
+  alias_method :generic_alias, :generic
 end
 
 describe Crystallabs::Helpers do
@@ -308,6 +314,10 @@ describe Crystallabs::Helpers do
   end
 
   describe Crystallabs::Helpers::Alias_Methods do
+    it "aliases a method with free variables" do
+      Signatures.new.generic_alias(1, ["a"]).should eq({Int32, String})
+    end
+
     it "aliases a method with external parameter names" do
       s = Signatures.new
       s.external_alias(1).should eq({1, 1, 0})
