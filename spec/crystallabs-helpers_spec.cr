@@ -621,6 +621,19 @@ describe Crystallabs::Helpers do
   end
 
   describe Crystallabs::Helpers::KillRing do
+    it "keeps nothing with a negative capacity" do
+      r = Crystallabs::Helpers::KillRing.new(-1)
+      r.kill "a"
+      r.yank.should be_nil
+    end
+
+    it "drops the oldest entries when capacity is lowered" do
+      r = Crystallabs::Helpers::KillRing.new(3)
+      %w[a b c].each { |t| r.kill t; r.interrupt }
+      r.capacity = 1
+      r.entries.should eq ["c"]
+    end
+
     it "appends kills and yanks the last" do
       r = Crystallabs::Helpers::KillRing.new
       r.yank.should be_nil

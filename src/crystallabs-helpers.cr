@@ -521,8 +521,14 @@ module Crystallabs::Helpers
     # Kill entries, oldest first; the last is what `#yank` returns.
     getter entries = [] of String
 
-    # Maximum number of entries kept (older ones are dropped).
-    property capacity : Int32
+    # Maximum number of entries kept (older ones are dropped); `<= 0` keeps none.
+    getter capacity : Int32
+
+    # Sets the capacity, dropping the oldest entries if the ring is now over it.
+    def capacity=(@capacity : Int32) : Int32
+      trim
+      @capacity
+    end
 
     # Whether the previous editing action was a kill, so the next consecutive
     # kill merges into the same entry rather than starting a new one.
@@ -541,9 +547,7 @@ module Crystallabs::Helpers
         @entries[-1] = prepend ? text + last : last + text
       else
         @entries << text
-        while @entries.size > @capacity
-          @entries.shift
-        end
+        trim
       end
       @last_was_kill = true
     end
@@ -562,6 +566,12 @@ module Crystallabs::Helpers
     def clear : Nil
       @entries.clear
       @last_was_kill = false
+    end
+
+    # Drops oldest entries until within capacity.
+    private def trim : Nil
+      excess = @entries.size - Math.max(@capacity, 0)
+      @entries.shift(excess) if excess > 0
     end
   end
 
